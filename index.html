@@ -238,13 +238,15 @@ const bkDone=()=>{bkT=Date.now();try{localStorage.setItem('yawmi-bk',bkT)}catch{
 async function backup(){const f=bkFile();
  if(navigator.canShare?.({files:[f]})){try{await navigator.share({files:[f]});bkDone()}catch(e){if(e.name!=='AbortError')say('ماقدرناش نحفظ النسخة. جرّب تاني.')}return}
  const a=document.createElement('a');a.href=URL.createObjectURL(f);a.download=f.name;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),20000);bkDone()}
-async function restore(f){let o;try{o=JSON.parse(await f.text())}catch{}
- const ok=o?.app==='yawmi'&&isO(o.D)&&Object.entries(o.D).every(([k,v])=>/^(day-\d{4}-\d\d-\d\d|(task|plan)-[\w-]+|options|quran|routine)$/.test(k)&&isO(v));if(!ok)return say('الملف ده مش نسخة من يومي');
+const restore=async f=>restoreT(await f.text());
+function restoreT(t){let o;try{o=JSON.parse(t.slice(t.indexOf('{'),t.lastIndexOf('}')+1))}catch{}
+ const ok=o?.app==='yawmi'&&isO(o.D)&&Object.entries(o.D).every(([k,v])=>/^(day-\d{4}-\d\d-\d\d|(task|plan)-[\w-]+|options|quran|routine)$/.test(k)&&isO(v));if(!ok)return say('الكلام ده ناقص أو مش بيانات يومي');
  const old=JSON.parse(JSON.stringify(D));let n=0;for(const[k,v]of Object.entries(o.D))if(!D[k]||(v.u||0)>(D[k].u||0)){D[k]=v;n++}keep();draw();say(n?'بياناتك رجعت':'بياناتك هنا أحدث من الملف',n?()=>{D=old;keep()}:null)}
 document.addEventListener('change',e=>{if(e.target.id==='rf'&&e.target.files[0])restore(e.target.files[0])});
 const bkAge=()=>bkT?Math.floor((Date.now()-bkT)/864e5):-1;
-const bkBox=()=>`<section><h2>نسخة بياناتك</h2><p>${bkT?bkAge()<1?'آخر نسخة النهارده.':`آخر نسخة من ${bkAge()} يوم.`:'لسه ماحفظتش نسخة.'}</p><button class="btn w" style="margin-top:12px" data-a="bk">احفظ نسخة في Drive أو الملفات</button><label class="btn w alt" style="margin-top:10px;position:relative;color:inherit;font-size:17px">رجّع بياناتي من ملف<input type="file" id="rf" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0"></label><p class="m" style="margin-top:12px">بياناتك محفوظة على التليفون ده بس. لو مسحت الأبلكيشن هتضيع، إلا لو معاك نسخة.</p></section>`;
-const bkTip=()=>!Object.keys(D).length?`<label class="nx" style="position:relative;color:inherit;font-size:17px"><span>أول مرة هنا؟ دوس واختار ملف بياناتك</span><b aria-hidden="true">‹</b><input type="file" id="rf" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0"></label>`:bkT?bkAge()>=7?`<button class="nx" data-a="bk"><span>بقالك ${bkAge()} يوم ماحفظتش نسخة. احفظها دلوقتي</span><b aria-hidden="true">‹</b></button>`:'':`<button class="nx" data-a="bk"><span>احفظ أول نسخة احتياطية لبياناتك</span><b aria-hidden="true">‹</b></button>`;
+const pasteBox=()=>`<details class="pb"><summary>أو الصق بياناتك</summary><textarea id="pt" rows="4" placeholder="دوس هنا مرتين واختار لصق" autocapitalize="off" autocorrect="off" spellcheck="false"></textarea><button class="btn w" style="margin-top:10px" data-a="pgo">رجّع بياناتي</button></details>`;
+const bkBox=()=>`<section><h2>نسخة بياناتك</h2><p>${bkT?bkAge()<1?'آخر نسخة النهارده.':`آخر نسخة من ${bkAge()} يوم.`:'لسه ماحفظتش نسخة.'}</p><button class="btn w" style="margin-top:12px" data-a="bk">احفظ نسخة في Drive أو الملفات</button><label class="btn w alt" style="margin-top:10px;position:relative;color:inherit;font-size:17px">رجّع بياناتي من ملف<input type="file" id="rf" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0"></label>${pasteBox()}<p class="m" style="margin-top:12px">بياناتك محفوظة على التليفون ده بس. لو مسحت الأبلكيشن هتضيع، إلا لو معاك نسخة.</p></section>`;
+const bkTip=()=>!Object.keys(D).length?`<label class="nx" style="position:relative;color:inherit;font-size:17px"><span>أول مرة هنا؟ دوس واختار ملف بياناتك</span><b aria-hidden="true">‹</b><input type="file" id="rf" style="position:absolute;inset:0;opacity:0;width:100%;height:100%;margin:0"></label>${pasteBox()}`:bkT?bkAge()>=7?`<button class="nx" data-a="bk"><span>بقالك ${bkAge()} يوم ماحفظتش نسخة. احفظها دلوقتي</span><b aria-hidden="true">‹</b></button>`:'':`<button class="nx" data-a="bk"><span>احفظ أول نسخة احتياطية لبياناتك</span><b aria-hidden="true">‹</b></button>`;
 
 /* ---------- views ---------- */
 let X=today(),rest=null,undo=null;
@@ -373,7 +375,7 @@ const chPlan=(id,f)=>{const p=JSON.parse(JSON.stringify(D['plan-'+id]));f(p);sav
 const newTask=o=>{const id=uid('t');save('task-'+id,{id,o:Date.now(),c:X<today()?X:today(),goal:1,unit:'',note:'',time:'',days:[0,1,2,3,4,5,6],sub:[],...o})};
 const A={
 tick(h){const k=h.slice(h.indexOf('-')+1);if(h.startsWith('prayer-'))return A.pray(k);if(h.startsWith('task-'))return A.task(k);if(h.startsWith('work-')){location.hash=h;return 1}if(h==='quran'){if(qf(X)>=1)A.qadd(0,-(day(X).q||0));else A.qall();return}if(zf(X,k)>=1)A.zno(k);else A.zall(k)},
-bk(){backup();return 1},
+bk(){backup();return 1},pgo(){const t=$('#pt').value;if(!t.trim()){say('الصق البيانات في الخانة الأول');return 1}document.activeElement?.blur();restoreT(t);return 1},
 day(i){X=i},undo(){const f=undo;undo=null;$('#say').hidden=true;f?.()},
 pray(k){if(X===today()&&!day(X).p?.[k]&&times(X)[k]>nowM())return say('لسه وقتها مادخلش');edit(X,d=>{d.p??={};d.p[k]=d.p[k]?'':'on'})},
 pst(k,v){if(X===today()&&times(X)[k]>nowM())return say('لسه وقتها مادخلش');edit(X,d=>{d.p??={};d.p[k]=d.p[k]===v?'':v})},sun(k){edit(X,d=>{d.n??={};d.n[k]=d.n[k]?0:1})},
